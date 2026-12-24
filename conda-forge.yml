@@ -11,4 +11,4 @@ provider:
   osx_arm64: default
 bot:
   abi_migration_branches:
-    - "v2.2.x"
+    - v2.2.x
