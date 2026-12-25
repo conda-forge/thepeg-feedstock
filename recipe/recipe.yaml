@@ -14,11 +14,12 @@ source:
     - remove-whitespace-in-literal-operator-declarations.patch
     - fix-hardcoded-install-paths-for-relocated-prefixes.patch
     - fix-thepeg-config-exit-status-and-use-grep-E.patch
+    - compare-type_info-keys-with-a-dedicated-comparator.patch
     # TODO: Drop after move to a release with Rivet 4 support (patch is a backport)
     - add-support-for-Rivet-4.patch
 
 build:
-  number: 5
+  number: 6
   skip:
     - win
   script:

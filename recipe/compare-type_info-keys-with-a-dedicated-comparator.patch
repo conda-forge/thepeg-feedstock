@@ -1,0 +1,88 @@
+From 36f145f1814c6104e920b6e31b81f781ff251aee Mon Sep 17 00:00:00 2001
+From: Matthew Feickert <matthew.feickert@cern.ch>
+Date: Thu, 24 Dec 2026 18:05:48 -0600
+Subject: [PATCH] Compare type_info keys with a dedicated comparator
+
+DescriptionList maps const type_info * to class descriptions, and relied
+on a specialization of std::less<const type_info *> to order the keys
+with type_info::before. Specializing std::less for a type that is not
+user-defined is undefined behavior, and libc++ 22 no longer calls the
+specialization for std::map lookups. The pointers themselves are then
+compared.
+
+That breaks platforms where a class can have a separate type_info object
+in each dynamic library, such as macOS on arm64. A class registered by
+one library is not found from another library, so Herwig fails with
+
+  Error: The interface 'AlphaQCDISR:ScaleFactor' was not found.
+
+Use a comparator class for the map instead, and remove the
+specialization as nothing else uses it.
+---
+ Config/std.h                | 24 ------------------------
+ Utilities/DescriptionList.h | 13 ++++++++++++-
+ 2 files changed, 12 insertions(+), 25 deletions(-)
+
+diff --git a/Config/std.h b/Config/std.h
+index 0e6c709..c50b018 100644
+--- a/Config/std.h
++++ b/Config/std.h
+@@ -38,30 +38,6 @@
+ #include <stdexcept>
+ #include <cmath>
+ 
+-namespace std {
+-
+-/** @cond TRAITSPECIALIZATIONS */
+-/**
+- * This specialization of the std::less class is needed in order to be
+- * able use put pointers to type_info objects as keys in maps and
+- * sets.
+- */
+-template <>
+-struct less<const type_info *> {
+-  /**
+-   * This is the function called when comparing two pointers to
+-   * type_info.
+-   */
+-  typedef type_info first_argument_type;
+-  typedef type_info second_argument_type;
+-  typedef bool result_type;
+-  bool operator()(const type_info * x, const type_info * y) const {
+-    return x->before(*y); }
+-};
+-/** @endcond */
+-
+-}
+-
+ namespace ThePEG {
+ 
+ using std::array;
+diff --git a/Utilities/DescriptionList.h b/Utilities/DescriptionList.h
+index e1895f3..9b6cba8 100644
+--- a/Utilities/DescriptionList.h
++++ b/Utilities/DescriptionList.h
+@@ -24,8 +24,19 @@ class DescriptionList {
+ public:
+ 
+ #ifndef THEPEG_DYNAMIC_TYPE_INFO_BUG
++  /**
++   * Order pointers to type_info objects by the types they describe, as
++   * the same type may have several type_info objects if it is used in
++   * several dynamic libraries.
++   */
++  struct TypeInfoLess {
++    bool operator()(const type_info * x, const type_info * y) const {
++      return x->before(*y); }
++  };
++
+   /** Map of class descriptions indexed by type_info objects. */
+-  typedef map<const type_info *, ClassDescriptionBase *> DescriptionMap;
++  typedef map<const type_info *, ClassDescriptionBase *, TypeInfoLess>
++  DescriptionMap;
+ #else
+   /** Map of class descriptions indexed by type_info objects. */
+   typedef map<string, ClassDescriptionBase *> DescriptionMap;
+-- 
+2.56.1
+
